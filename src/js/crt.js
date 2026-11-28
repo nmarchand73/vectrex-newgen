@@ -442,7 +442,7 @@ var crt = (function(){
       overlayEl.addEventListener("load", uploadOverlay, false);
       uploadOverlay();
     }
-    var wantsOn = ((stored === null) ? true : stored === "1") && !(typeof perf !== "undefined" && perf.level >= perf.MAX_LEVEL);
+    var wantsOn = (stored === null) ? true : stored === "1";
     my.set(wantsOn, false);
     return my.ok;
   };

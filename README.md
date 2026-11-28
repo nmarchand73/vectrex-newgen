@@ -48,9 +48,10 @@ The CRT pass is the expensive part, and its cost grows with the number of pixels
 - the picture is drawn with at most about 2 million pixels (1 million on a touch device), whatever the screen;
 - the CRT pass runs once per screen refresh, outside the emulation timer and with a CPU budget of about a third, and the
   emulator catches up when a tick runs late, so the music keeps its tempo;
-- if the emulator falls under 44 frames/s, or the picture is refreshed at under 60% of the screen rate, for two measurements
-  in a row, the quality steps down: 80%, 65%, 50% of the pixels, then no CRT pass. It never steps up on its own and
-  remembers the level for a day (`localStorage` key `vecx.perf.level`; delete it to start again at full quality);
+- if the emulator stays under 44 frames/s, or the picture is refreshed at under half the screen rate, for three measurements
+  in a row (about 4.5 s), the picture is drawn with fewer pixels: 80%, 65%, then 50%. A message says so, and the **Auto
+  quality** tile in the menu turns this off (full quality again). It never steps up on its own, never switches the CRT look
+  off (that is the CRT tile's job), and remembers the level for a day (`localStorage` key `vecx.perf.v2`);
 - `?perf` in the address shows a live read-out: emulated frames/s, CRT frames/s against screen refreshes/s, level, canvas size.
 
 It is switched off under automation (`navigator.webdriver`), so tests and screenshots see a stable picture.

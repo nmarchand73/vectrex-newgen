@@ -407,6 +407,9 @@ function toggleAA() {
 function toggleCRT() {
   stat.innerText = crt.toggle() ? "CRT look turned on." : (crt.ok ? "CRT look turned off." : "CRT look needs WebGL.");
 }
+function toggleAutoQuality() {
+  stat.innerText = perf.setEnabled(!perf.enabled) ? "Auto quality on: fewer pixels if the device cannot keep up." : "Auto quality off: full quality.";
+}
 function toggleGP() {
   if ( input.gamepads.toggleGP() ) {
     stat.innerText = "Gamepad turned on.";

@@ -61,6 +61,7 @@ var modernUI = (function () {
     setPressed("btnOverlay", !$("overlay").classList.contains("fadeOut"));
     setPressed("btnAA", !$("vecscr").classList.contains("noAA"));
     setPressed("btnCRT", typeof crt !== "undefined" && crt.on);
+    setPressed("btnAuto", typeof perf !== "undefined" && perf.enabled);
     setPressed("btnGP", my.gamepad);
     setPressed("btnKeys", typeof input !== "undefined" && input.keys.switchKeys);
     setPressed("btnPads", typeof input !== "undefined" && input.gamepads.switchGP);

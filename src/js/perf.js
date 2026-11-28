@@ -3,24 +3,28 @@
 // Two jobs:
 //  - decide how many pixels the picture is drawn with (the cost of the CRT pass grows with the pixel count, and a
 //    phone or a retina screen has a lot of them), and
-//  - watch the game: if the emulator falls under real time, or the picture cannot be refreshed fast enough, step
-//    the quality down (fewer pixels, then no CRT pass at all) until it runs smoothly.
-// It only ever steps down, and it remembers the level for a day so the next visit starts at a speed the device can hold.
+//  - watch the game: if the emulator stays under real time, or the picture cannot be refreshed fast enough, draw it
+//    with fewer pixels (80%, 65%, 50%) until it runs smoothly. It says so on screen, and "Auto quality" in the menu turns
+//    it off. It never switches the CRT look off by itself: that is the CRT tile's job.
+// It only ever steps down, and remembers the level for a day so the next visit starts at a speed the device can hold.
 //
 // Add ?perf to the address to see what it measures.
 var perf = (function () {
   "use strict";
 
-  var STORE = "vecx.perf.level";
+  var STORE = "vecx.perf.v2"; // (v1 could also switch the CRT off; its stored levels are ignored)
+  var STORE_AUTO = "vecx.perf.auto";
   var DAY = 24 * 3600 * 1000;
   // pixel scale of each level, relative to the device pixel ratio (capped at 2)
   var SCALES = [1, 0.8, 0.65, 0.5];
   var my = {
     level: 0,
-    // automation (tests, screenshots) must see a stable picture
-    auto: !navigator.webdriver,
+    // the user's choice (menu tile "Auto quality")
+    enabled: true,
+    // in force: automation (tests, screenshots) must see a stable picture
+    auto: false,
     draws: 0, // CRT frames, counted by crt
-    MAX_LEVEL: SCALES.length // the last level switches the CRT pass off
+    MAX_LEVEL: SCALES.length - 1
   };
 
   var coarse = !!(window.matchMedia && matchMedia("(pointer: coarse)").matches);
@@ -49,7 +53,6 @@ var perf = (function () {
   }
 
   function relayout() {
-    if (typeof crt !== "undefined" && crt.ok) crt.set(my.level < my.MAX_LEVEL, false);
     if (typeof toggleQuality === "function" && typeof vecscr !== "undefined" && vecscr.clientWidth) {
       toggleQuality(vecscr.clientWidth, vecscr.clientHeight);
     }
@@ -61,6 +64,39 @@ var perf = (function () {
     my.level = level;
     remember();
     relayout();
+  };
+
+  function toast(text) {
+    if (!document.body) return;
+    var el = document.getElementById("perfToast");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "perfToast";
+      el.setAttribute("role", "status");
+      el.style.cssText = "position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:99;max-width:90vw;padding:9px 16px;" +
+        "border-radius:12px;font:13px/1.4 system-ui,sans-serif;color:#e8ece9;background:rgba(14,16,22,.92);border:1px solid #2c3a34;" +
+        "pointer-events:none;transition:opacity .4s;opacity:0";
+      document.body.appendChild(el);
+    }
+    el.textContent = text;
+    el.style.opacity = "1";
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(function () { el.style.opacity = "0"; }, 5000);
+  }
+
+  // the "Auto quality" tile
+  my.setEnabled = function (on) {
+    my.enabled = !!on;
+    my.auto = my.enabled && !navigator.webdriver;
+    try { localStorage.setItem(STORE_AUTO, my.enabled ? "1" : "0"); } catch (e) { /* private mode */ }
+    if (!my.enabled && my.level > 0) {
+      my.level = 0;
+      remember();
+      relayout();
+    }
+    bad = 0;
+    settleUntil = performance.now() + SETTLE;
+    return my.enabled;
   };
 
   // --- the watch ---------------------------------------------------------------------------------------------------
@@ -86,7 +122,7 @@ var perf = (function () {
   // true when one measurement says the machine cannot keep up
   my.struggling = function (emuFps, drawFps, rafFps, crtOn) {
     if (emuFps < 44) return true; // the game (and its music) would run slow
-    return crtOn && rafFps > 20 && drawFps < rafFps * 0.6; // the picture would be choppy
+    return crtOn && rafFps > 30 && drawFps < rafFps * 0.5; // the picture would be choppy
   };
 
   function check() {
@@ -103,11 +139,12 @@ var perf = (function () {
     var crtOn = typeof crt !== "undefined" && crt.on;
     var idle = document.hidden || !running || now < settleUntil;
     if (!idle && my.auto && my.struggling(emuFps, drawFps, rafFps, crtOn)) {
-      // two bad measurements in a row: one hiccup is not a verdict
-      if (++bad >= 2 && my.level < my.MAX_LEVEL) {
+      // three bad measurements in a row: a hiccup is not a verdict
+      if (++bad >= 3 && my.level < my.MAX_LEVEL) {
         bad = 0;
         settleUntil = now + SETTLE;
         my.setLevel(my.level + 1);
+        toast("Smoother mode: the picture is drawn with " + Math.round(SCALES[my.level] * 100) + "% of the pixels. Menu > Auto quality turns this off.");
       }
     } else {
       bad = 0;
@@ -119,12 +156,14 @@ var perf = (function () {
     }
     if (hud) {
       hud.textContent = "emu " + emuFps.toFixed(0) + "/50  crt " + drawFps.toFixed(0) + "/" + rafFps.toFixed(0) +
-        "  level " + my.level + (my.auto ? "" : " (manual)") + "  " + (typeof vecscr !== "undefined" ? vecscr.width + "x" + vecscr.height : "");
+        "  level " + my.level + (my.auto ? "" : my.enabled ? " (automation)" : " (auto off)") + "  " + (typeof vecscr !== "undefined" ? vecscr.width + "x" + vecscr.height : "");
     }
   }
 
   my.init = function () {
-    recall();
+    try { my.enabled = localStorage.getItem(STORE_AUTO) !== "0"; } catch (e) { /* private mode */ }
+    my.auto = my.enabled && !navigator.webdriver;
+    if (my.enabled) recall();
     requestAnimationFrame(tick);
     setInterval(check, WINDOW);
   };

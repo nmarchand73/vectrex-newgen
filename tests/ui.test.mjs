@@ -350,22 +350,24 @@ test('performance governor: pixel cap, quality levels, watch, SVG export', async
       const o = vecx.osint;
       centred.push(Math.abs(o.off_x) <= 1.5 && Math.abs(o.off_y) <= 1.5);
     }
-    return { sizes, centred, crtOn: crt.on, srcOpacity: getComputedStyle(vecscr).opacity, stored: JSON.parse(localStorage.getItem('vecx.perf.level')).level };
+    return { sizes, centred, crtOn: crt.on, stored: JSON.parse(localStorage.getItem('vecx.perf.v2')).level, max: perf.MAX_LEVEL };
   });
+  assert.equal(down.max, 3);
   assert.ok(down.sizes[0] > down.sizes[1] && down.sizes[1] > down.sizes[2], `each level draws fewer pixels (${down.sizes})`);
   assert.ok(down.centred.every(Boolean), 'the picture stays centred at every level');
-  assert.equal(down.crtOn, false, 'the last level drops the CRT pass');
-  assert.equal(down.srcOpacity, '1', 'the plain canvas is shown then');
-  assert.equal(down.stored, 4, 'the level is remembered');
+  assert.equal(down.crtOn, true, 'the CRT look is never switched off by the governor');
+  assert.equal(down.stored, 3, 'the level is remembered');
 
-  const fine = await p.evaluate(() => {
-    perf.setLevel(0);
-    crt.set(true, false);
-    return { level: perf.level, crtOn: crt.on, w: vecscr.width };
+  // the user can switch the automatic mode off: back to full quality, and it stays off
+  const off = await p.evaluate(() => {
+    perf.setEnabled(false);
+    return { level: perf.level, w: vecscr.width, enabled: perf.enabled, stored: localStorage.getItem('vecx.perf.auto'), pressedBefore: document.getElementById('btnAuto').getAttribute('aria-pressed') };
   });
-  assert.equal(fine.level, 0);
-  assert.equal(fine.crtOn, true);
-  assert.ok(Math.abs(fine.w - full.w) <= 2, `back to the first size (${fine.w} vs ${full.w})`);
+  assert.equal(off.level, 0);
+  assert.equal(off.enabled, false);
+  assert.equal(off.stored, '0');
+  assert.ok(Math.abs(off.w - full.w) <= 2, `back to the first size (${off.w} vs ${full.w})`);
+  await p.evaluate(() => perf.setEnabled(true));
 
   const watch = await p.evaluate(() => ({
     healthy: perf.struggling(50, 60, 60, true),
