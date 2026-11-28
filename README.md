@@ -41,6 +41,20 @@ npm run serve        # http://127.0.0.1:8080/dev.html
 Direct links: `dev.html?rom=Commercial/Scramble_1982`, `dev.html?rom=Commercial/Spike_1983`.
 Keys: arrows + A S D F (buttons 1 to 4), ESC or right click for the cartridge list.
 
+## Performance
+
+The CRT pass is the expensive part, and its cost grows with the number of pixels. `src/js/perf.js` keeps the game smooth:
+
+- the picture is drawn with at most about 2 million pixels (1 million on a touch device), whatever the screen;
+- the CRT pass runs once per screen refresh, outside the emulation timer and with a CPU budget of about a third, and the
+  emulator catches up when a tick runs late, so the music keeps its tempo;
+- if the emulator falls under 44 frames/s, or the picture is refreshed at under 60% of the screen rate, for two measurements
+  in a row, the quality steps down: 80%, 65%, 50% of the pixels, then no CRT pass. It never steps up on its own and
+  remembers the level for a day (`localStorage` key `vecx.perf.level`; delete it to start again at full quality);
+- `?perf` in the address shows a live read-out: emulated frames/s, CRT frames/s against screen refreshes/s, level, canvas size.
+
+It is switched off under automation (`navigator.webdriver`), so tests and screenshots see a stable picture.
+
 ## Tests
 
 ```

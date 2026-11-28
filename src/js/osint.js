@@ -23,7 +23,10 @@ function osint()
     //this.color_set = new Array(Globals.VECTREX_COLORS);
 
     //this.bytes_per_pixel = 4;
-    this.actImg = [];
+    this.snap = new Int32Array(5 * 512); // the vectors of the last render (colour, x0, y0, x1, y1), for the SVG export
+    this.snapN = 0;
+    this.pens = null; // one pen per intensity, rebuilt when the beam width or the gamma changes
+    this.pensKey = "";
     this.lum = 0.5;
     this.gam = 2.2;
     this.beam = 1; // beam width in canvas pixels (crt.js and toggleQuality() set it)
@@ -308,6 +311,33 @@ function osint()
         }
     }
     */
+    this.buildPens = function( key )
+    {
+        this.pens = new Array(128);
+        for( var i = 0; i < 128; i++ )
+        {
+            var col = Math.pow(i / 127, this.gam);
+            this.pens[i] = { style: "rgba(255, 255, 255, " + col + ")", width: this.beam * (0.7 + 0.6 * col) };
+        }
+        this.pensKey = key;
+    }
+
+    // the last render as "colour,x0,y0[,x1,y1]" strings (a dot has no end point), built only when asked for
+    this.currentImage = function()
+    {
+        var out = [];
+        for( var i = 0; i < this.snapN; i++ )
+        {
+            var k = i * 5;
+            var snap = this.snap;
+            out.push( snap[k] === undefined ? "" :
+                ( snap[k + 1] === snap[k + 3] && snap[k + 2] === snap[k + 4] ?
+                    snap[k] + "," + snap[k + 1] + "," + snap[k + 2] :
+                    snap[k] + "," + snap[k + 1] + "," + snap[k + 2] + "," + snap[k + 3] + "," + snap[k + 4] ) );
+        }
+        return out;
+    }
+
     this.osint_render = function()
     {
         //var vector_erse_cnt = this.vecx.vector_erse_cnt;
@@ -356,46 +386,56 @@ function osint()
         // actually prop. test format
         // cCOLOR,x0,y0 = draws dot at x,y color
         // lCOLOR,x0,y0,x1,y1 } should combine that again
-        this.actImg = []; // clear
+        this.snapN = 0;
         // the beam adds light: where vectors join or cross the spot is brighter, like on the tube
         ctx.setTransform(1, 0, 0, 1, this.off_x, this.off_y);
         ctx.globalCompositeOperation = "lighter";
         ctx.lineCap = "round";
         ctx.lineJoin = "round";
-        var beam = this.beam;
-        // wanted generation in emu loop for later sending that data in compact way
+        var key = this.beam + "/" + this.gam;
+        if (this.pensKey !== key) this.buildPens(key);
+        var pens = this.pens;
+        var snap = this.snap;
+        if (snap.length < 5 * vector_draw_cnt) {
+          snap = this.snap = new Int32Array(5 * (vector_draw_cnt + 256));
+        }
+        var s = 0;
+        var scl = 1 / this.scl_factor;
+        var lastPen = -1;
+        var pen = null;
         for( v = 0; v < vector_draw_cnt; v++ )
         {
           draw = vectors_draw[v];
-          //this.osint_line(draw.x0, draw.y0, draw.x1, draw.y1, draw.color);
-          //console.log(draw.color);
           ctx.beginPath();
 
-          // intensity
-          var col = draw.color/127; // 0.0...1.0
-          // function
-          //col = Math.sin(col/2*Math.PI);
-          col = Math.pow(col, this.gam);
-          //ctx.strokeStyle = ctx.fillStyle = "rgba("+this.color_set[ draw.color ]+",1)";
-          ctx.strokeStyle = ctx.fillStyle = "rgba(255, 255, 255, "+ col +")";
-          // the spot swells with intensity
-          ctx.lineWidth = beam * (0.7 + 0.6 * col);
+          // intensity 0..127: the pen (colour and the width the spot swells to) is looked up, not built
+          var level = draw.color;
+          if (level !== lastPen) {
+            pen = pens[level < 0 ? 0 : level > 127 ? 127 : level | 0];
+            ctx.strokeStyle = ctx.fillStyle = pen.style;
+            ctx.lineWidth = pen.width;
+            lastPen = level;
+          }
 
-          //this.actImg.push(draw.color+","+draw.x0+","+draw.y0+","+draw.x1+","+draw.y1);
+          snap[s++] = draw.color;
+          snap[s++] = draw.x0;
+          snap[s++] = draw.y0;
           if (draw.x0 === draw.x1 && draw.y0 === draw.y1) {
             // dot
-            ctx.arc(draw.x0/this.scl_factor, draw.y0/this.scl_factor, ctx.lineWidth * 0.75, 0, 6.2832);
+            ctx.arc(draw.x0 * scl, draw.y0 * scl, pen.width * 0.75, 0, 6.2832);
             ctx.fill();
-            this.actImg.push(draw.color+","+draw.x0+","+draw.y0);
+            snap[s++] = draw.x0;
+            snap[s++] = draw.y0;
           } else {
             // line
-            ctx.moveTo(draw.x0/this.scl_factor, draw.y0/this.scl_factor);
-            ctx.lineTo(draw.x1/this.scl_factor, draw.y1/this.scl_factor);
-            this.actImg.push(draw.color+","+draw.x0+","+draw.y0+","+draw.x1+","+draw.y1);
+            ctx.moveTo(draw.x0 * scl, draw.y0 * scl);
+            ctx.lineTo(draw.x1 * scl, draw.y1 * scl);
+            snap[s++] = draw.x1;
+            snap[s++] = draw.y1;
           }
-          //console.log("line",draw.x0/this.scl_factor, draw.y0/this.scl_factor, draw.x1/this.scl_factor, draw.y1/this.scl_factor, draw.color);
           ctx.stroke();
         }
+        this.snapN = vector_draw_cnt;
 
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.globalCompositeOperation = "source-over";

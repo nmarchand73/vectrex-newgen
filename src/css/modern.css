@@ -49,7 +49,8 @@ svg.i {
    and on top the tube's light (#crt) added to it, already filtered by the overlay colours in its shader. */
 #crt { position: absolute; display: none; pointer-events: none; mix-blend-mode: screen; }
 #wrapper.crt-on #crt { display: block; }
-#wrapper.crt-on #vecscr { filter: brightness(0); }
+/* the source canvas stays in the page (it takes the mouse and feeds the CRT pass) but is not painted */
+#wrapper.crt-on #vecscr { opacity: 0; }
 #vecscr.noAA ~ #crt { image-rendering: pixelated; image-rendering: crisp-edges; }
 #overlay { position: absolute; pointer-events: none; opacity: 1; }
 #overlay.fadeOut { opacity: 0; }

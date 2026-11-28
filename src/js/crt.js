@@ -196,14 +196,20 @@ var crt = (function(){
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
+  // looking uniforms up by name every frame is slow on phones: ask once per program
+  function loc(prog, name) {
+    var cache = prog.locs || (prog.locs = {});
+    return name in cache ? cache[name] : (cache[name] = gl.getUniformLocation(prog, name));
+  }
+
   function blur(from, to, dx, dy) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, to.fbo);
     gl.viewport(0, 0, to.w, to.h);
     gl.useProgram(progBlur);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, from.tex || from);
-    gl.uniform1i(gl.getUniformLocation(progBlur, "t"), 0);
-    gl.uniform2f(gl.getUniformLocation(progBlur, "d"), dx, dy);
+    gl.uniform1i(loc(progBlur, "t"), 0);
+    gl.uniform2f(loc(progBlur, "d"), dx, dy);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
@@ -298,6 +304,7 @@ var crt = (function(){
   my.frame = function () {
     if (!my.on || !my.ok || !src.width || !src.height) return;
     if (gl.isContextLost()) return;
+    if (typeof perf !== "undefined") perf.draws++;
     fitToSource();
 
     gl.activeTexture(gl.TEXTURE0);
@@ -324,29 +331,30 @@ var crt = (function(){
     for (var u = 0; u < units.length; u++) {
       gl.activeTexture(gl.TEXTURE0 + u);
       gl.bindTexture(gl.TEXTURE_2D, units[u]);
-      gl.uniform1i(gl.getUniformLocation(progFinal, names[u]), u);
+      gl.uniform1i(loc(progFinal, names[u]), u);
     }
     gl.activeTexture(gl.TEXTURE4);
     gl.bindTexture(gl.TEXTURE_2D, ovTex);
-    gl.uniform1i(gl.getUniformLocation(progFinal, "uOv"), 4);
+    gl.uniform1i(loc(progFinal, "uOv"), 4);
     var ovOn = ovOk && overlayEl && !overlayEl.classList.contains("fadeOut") ? 1 : 0;
-    gl.uniform1f(gl.getUniformLocation(progFinal, "uOvOn"), ovOn);
-    gl.uniform2f(gl.getUniformLocation(progFinal, "uOvK"), OV_SCALE_X, OV_SCALE_Y);
-    gl.uniform1f(gl.getUniformLocation(progFinal, "uTime"), (performance.now() - t0) / 1000);
-    gl.uniform1f(gl.getUniformLocation(progFinal, "uGlow"), my.glow);
+    gl.uniform1f(loc(progFinal, "uOvOn"), ovOn);
+    gl.uniform2f(loc(progFinal, "uOvK"), OV_SCALE_X, OV_SCALE_Y);
+    gl.uniform1f(loc(progFinal, "uTime"), (performance.now() - t0) / 1000);
+    gl.uniform1f(loc(progFinal, "uGlow"), my.glow);
     stir();
-    gl.uniform1f(gl.getUniformLocation(progFinal, "uInstab"), my.instab);
-    gl.uniform1f(gl.getUniformLocation(progFinal, "uFlick"), Math.random());
-    gl.uniform1f(gl.getUniformLocation(progFinal, "uGlitch"), glitch);
-    gl.uniform1f(gl.getUniformLocation(progFinal, "uGlitchY"), glitchY);
-    gl.uniform2f(gl.getUniformLocation(progFinal, "uJit"), (Math.random() - 0.5) * 0.003, (Math.random() - 0.5) * 0.003);
+    gl.uniform1f(loc(progFinal, "uInstab"), my.instab);
+    gl.uniform1f(loc(progFinal, "uFlick"), Math.random());
+    gl.uniform1f(loc(progFinal, "uGlitch"), glitch);
+    gl.uniform1f(loc(progFinal, "uGlitchY"), glitchY);
+    gl.uniform2f(loc(progFinal, "uJit"), (Math.random() - 0.5) * 0.003, (Math.random() - 0.5) * 0.003);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
 
   // beam width in canvas pixels for the 2D renderer: fatter with the CRT look because the halo hides the aliasing
   function applyBeam() {
-    var dpr = Math.min(window.devicePixelRatio || 1, 2);
-    if (typeof vecx !== "undefined" && vecx.osint) vecx.osint.beam = dpr * (my.on ? 1.35 : 1);
+    // canvas pixels per CSS pixel (it follows the screen, and the quality level, see perf.js)
+    var ratio = src && src.clientWidth ? src.width / src.clientWidth : Math.min(window.devicePixelRatio || 1, 2);
+    if (typeof vecx !== "undefined" && vecx.osint) vecx.osint.beam = ratio * (my.on ? 1.35 : 1);
   }
   my.applyBeam = applyBeam;
 
@@ -409,6 +417,7 @@ var crt = (function(){
     } catch (e) { /* private mode */ }
     if (storedGlow !== null && storedGlow == storedGlow * 1) my.glow = +storedGlow;
     if (storedInstab !== null && storedInstab == storedInstab * 1) my.instab = +storedInstab;
+    else if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) my.instab = 0;
     var instab = document.getElementById("instab_slider");
     if (instab) {
       instab.value = my.instab;
@@ -433,7 +442,7 @@ var crt = (function(){
       overlayEl.addEventListener("load", uploadOverlay, false);
       uploadOverlay();
     }
-    var wantsOn = (stored === null) ? true : stored === "1";
+    var wantsOn = ((stored === null) ? true : stored === "1") && !(typeof perf !== "undefined" && perf.level >= perf.MAX_LEVEL);
     my.set(wantsOn, false);
     return my.ok;
   };

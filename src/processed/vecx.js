@@ -2036,6 +2036,7 @@ function VecX()
             vecx.rtm.clk = !vecx.rtm.clk; // DrSnuggles
             vecx.vecx_emu.call( vecx, cycles, 0 );
             vecx.count++;
+            vecx.frames = ( vecx.frames | 0 ) + 1; // never reset: perf.js measures the speed with it
 
             // Keep real time: the schedule advances by exactly one frame, and when a tick ran late the next one
             // starts at once, so the game (and its music) catches up instead of slowing down. Only after a long

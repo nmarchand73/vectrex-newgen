@@ -473,10 +473,10 @@ function toggleQuality(x, y) {
     y = 410;
   }
   */
-  // one canvas pixel per device pixel, so the beam stays sharp on retina screens
-  var dpr = Math.min(window.devicePixelRatio || 1, 2);
-  x = Math.round(x * dpr);
-  y = Math.round(y * dpr);
+  // about one canvas pixel per device pixel, so the beam stays sharp on retina screens (fewer on a slow machine, see perf.js)
+  var ratio = perf.ratio(x, y);
+  x = Math.round(x * ratio);
+  y = Math.round(y * ratio);
   Globals.SCREEN_X_DEFAULT = vecx.osint.screen_x = vecscr.width = x;
   Globals.SCREEN_Y_DEFAULT = vecx.osint.screen_y = vecscr.height = y;
   vecx.osint.init(vecx, vecscr);
@@ -671,8 +671,9 @@ function makeSVG() {
   p, // parameters
   c; // color
   r.push('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 330 410" style="background:black">');
-  for (var i = 0; i < vecx.osint.actImg.length; i++) {
-    l = vecx.osint.actImg[i];
+  var image = vecx.osint.currentImage();
+  for (var i = 0; i < image.length; i++) {
+    l = image[i];
     p = l.split(",");
     //c = vecx.osint.color_set[ p[0] ];
     c = p[0]/127; // 0.0...1.0

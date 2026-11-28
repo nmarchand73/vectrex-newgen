@@ -186,7 +186,7 @@ const crtStats = () => page.evaluate(() => {
     if (hi > 200) bright++;
     else if (hi > 40) halo++;
   }
-  return { bright, halo, shown: getComputedStyle(c).display !== 'none', srcHidden: getComputedStyle(vecscr).filter === 'brightness(0)', ok: crt.ok };
+  return { bright, halo, shown: getComputedStyle(c).display !== 'none', srcHidden: getComputedStyle(vecscr).opacity === '0', ok: crt.ok };
 });
 
 test('the CRT pass draws the beam with a halo and can be switched off', async () => {
@@ -205,9 +205,9 @@ test('the CRT pass draws the beam with a halo and can be switched off', async ()
   await page.locator('#btnCRT').click();
   await page.waitForTimeout(100); // the tile state refreshes right after the click
   assert.equal(await page.locator('#btnCRT').getAttribute('aria-pressed'), 'false');
-  const off = await page.evaluate(() => ({ crtShown: getComputedStyle(document.getElementById('crt')).display !== 'none', src: getComputedStyle(vecscr).filter }));
+  const off = await page.evaluate(() => ({ crtShown: getComputedStyle(document.getElementById('crt')).display !== 'none', src: getComputedStyle(vecscr).opacity }));
   assert.equal(off.crtShown, false);
-  assert.equal(off.src, 'none');
+  assert.equal(off.src, '1');
   await page.locator('#btnCRT').click(); // the choice is remembered, turn it back on
   await page.waitForTimeout(100);
   assert.equal(await page.locator('#btnCRT').getAttribute('aria-pressed'), 'true');
@@ -326,4 +326,60 @@ test('the CRT glow around a point is round', async () => {
     const ratio = g[r].v / g[r].h;
     assert.ok(ratio > 0.8 && ratio < 1.25, `glow at ${r}px is round: horizontal ${g[r].h}, vertical ${g[r].v}`);
   }
+});
+
+// Performance: the picture is drawn with a bounded number of pixels, the quality steps down in levels (the last one drops
+// the CRT pass), the watch tells a struggling machine from a healthy one, and nothing changes behind a test's back.
+test('performance governor: pixel cap, quality levels, watch, SVG export', async () => {
+  const p = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
+  await p.goto(`${base}/dev.html?rom=Commercial/Scramble_1982`, NAV);
+  await p.waitForFunction(() => vecx.osint.ctx && crt.ok && vecscr.width > 300 && vecx.running, null, { timeout: 120000 });
+
+  const full = await p.evaluate(() => ({ w: vecscr.width, h: vecscr.height, css: vecscr.clientWidth, auto: perf.auto, level: perf.level }));
+  assert.ok(full.w * full.h <= 2100000, `a retina window is capped (${full.w}x${full.h})`);
+  assert.equal(full.auto, false, 'the automatic step-down is off under automation');
+  assert.equal(full.level, 0);
+
+  const down = await p.evaluate(() => {
+    const sizes = [];
+    const centred = [];
+    for (let l = 1; l <= perf.MAX_LEVEL; l++) {
+      perf.setLevel(l);
+      sizes.push(vecscr.width * vecscr.height);
+      const o = vecx.osint;
+      centred.push(Math.abs(o.off_x) <= 1.5 && Math.abs(o.off_y) <= 1.5);
+    }
+    return { sizes, centred, crtOn: crt.on, srcOpacity: getComputedStyle(vecscr).opacity, stored: JSON.parse(localStorage.getItem('vecx.perf.level')).level };
+  });
+  assert.ok(down.sizes[0] > down.sizes[1] && down.sizes[1] > down.sizes[2], `each level draws fewer pixels (${down.sizes})`);
+  assert.ok(down.centred.every(Boolean), 'the picture stays centred at every level');
+  assert.equal(down.crtOn, false, 'the last level drops the CRT pass');
+  assert.equal(down.srcOpacity, '1', 'the plain canvas is shown then');
+  assert.equal(down.stored, 4, 'the level is remembered');
+
+  const fine = await p.evaluate(() => {
+    perf.setLevel(0);
+    crt.set(true, false);
+    return { level: perf.level, crtOn: crt.on, w: vecscr.width };
+  });
+  assert.equal(fine.level, 0);
+  assert.equal(fine.crtOn, true);
+  assert.ok(Math.abs(fine.w - full.w) <= 2, `back to the first size (${fine.w} vs ${full.w})`);
+
+  const watch = await p.evaluate(() => ({
+    healthy: perf.struggling(50, 60, 60, true),
+    slowGame: perf.struggling(38, 60, 60, true),
+    choppy: perf.struggling(50, 20, 60, true),
+    choppyNoCrt: perf.struggling(50, 0, 60, false),
+    slowScreen: perf.struggling(50, 30, 30, true),
+  }));
+  assert.equal(watch.healthy, false);
+  assert.equal(watch.slowGame, true, 'a game under real time is a problem');
+  assert.equal(watch.choppy, true, 'a picture refreshed at a third of the screen rate is a problem');
+  assert.equal(watch.choppyNoCrt, false, 'without the CRT pass there is nothing to step down');
+  assert.equal(watch.slowScreen, false, 'a 30 Hz screen drawn at 30 is fine');
+
+  const svg = await p.evaluate(() => makeSVG());
+  assert.match(svg, /<line |<rect /, 'the SVG export still has vectors');
+  await p.close();
 });
