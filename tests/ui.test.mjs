@@ -2,6 +2,7 @@
 // cartridge list, then switches between them and Mine Storm without reloading the page.
 // Run: node --test tests/ui.test.mjs
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { chromium } from 'playwright';
@@ -382,4 +383,11 @@ test('performance governor: pixel cap, quality levels, watch, SVG export', async
   const svg = await p.evaluate(() => makeSVG());
   assert.match(svg, /<line |<rect /, 'the SVG export still has vectors');
   await p.close();
+});
+
+test('the menu shows the version of the player', async () => {
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  const v = await page.evaluate(() => ({ text: document.getElementById('version').textContent, v: appVersion.version }));
+  assert.equal(v.v, pkg.version, 'version.js follows package.json');
+  assert.match(v.text, new RegExp(`^v${pkg.version.replace(/\./g, '\\.')} · local`), `a local copy says so (${v.text})`);
 });

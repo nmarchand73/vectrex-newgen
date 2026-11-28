@@ -265,6 +265,9 @@ kbd.wide { min-width: 72px; }
   padding: 11px 22px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted);
 }
 
+#version { font-variant-numeric: tabular-nums; color: var(--muted); text-decoration: none; }
+#version:hover { color: var(--text); text-decoration: underline; }
+
 /* ROM notice (readme shown over the game) */
 #notice {
   position: absolute; z-index: 40; display: none; overflow: auto; cursor: pointer;

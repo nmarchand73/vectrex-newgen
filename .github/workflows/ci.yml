@@ -54,6 +54,10 @@ jobs:
           cp -r src/. _site/
           cp src/dev.html _site/index.html
           touch _site/.nojekyll
+      - name: Stamp the version
+        run: |
+          sed -i "s|build: \"dev\"|build: \"${GITHUB_SHA::7}\"|; s|date: \"\"|date: \"$(date -u +%Y-%m-%d)\"|" _site/js/version.js
+          grep -n "build:" _site/js/version.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
